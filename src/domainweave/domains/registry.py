@@ -17,10 +17,10 @@ import logging
 from pathlib import Path
 
 import yaml
-from configs.domains.schemas import DomainConfig
 from pydantic import ValidationError
 
 from domainweave.core.exceptions import ConfigurationError, DomainNotFoundError
+from domainweave.domains.schemas import DomainConfig
 
 logger = logging.getLogger("domainweave.domains.registry")
 

@@ -28,10 +28,10 @@ class ModelProfile(BaseModel):
         description="Stable profile name used by all callers (e.g. 'classification')."
     )
     provider: str = Field(
-        description="Provider identifier. Supported: 'openai', 'nvidia_nim'."
+        description="Provider identifier. Supported: 'nvidia_nim', 'openai'."
     )
     model_id: str = Field(
-        description="Provider-specific model identifier (e.g. 'gpt-4o-mini')."
+        description="Provider-specific model identifier (e.g. 'meta/llama-3.1-8b-instruct')."
     )
     temperature: float = Field(
         default=0.0,
@@ -61,14 +61,32 @@ class ModelProfile(BaseModel):
 # ---------------------------------------------------------------------------
 # Built-in profile definitions
 #
-# These are the platform-level profiles available to all domains that permit
-# them.  Add new profiles here when a new logical role is required.
+# Primary provider: NVIDIA NIM
+# Secondary/Fallback provider: OpenAI
 # Keep secrets OUT of these objects — credentials come from AppSettings.
 # ---------------------------------------------------------------------------
 
 BUILTIN_PROFILES: list[ModelProfile] = [
     ModelProfile(
         name="classification",
+        provider="nvidia_nim",
+        model_id="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+        temperature=0.0,
+        max_tokens=4096,
+        timeout=90.0,
+        max_retries=2,
+    ),
+    ModelProfile(
+        name="general_response",
+        provider="nvidia_nim",
+        model_id="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+        temperature=0.7,
+        max_tokens=4096,
+        timeout=90.0,
+        max_retries=2,
+    ),
+    ModelProfile(
+        name="classification_openai",
         provider="openai",
         model_id="gpt-4o-mini",
         temperature=0.0,
@@ -77,11 +95,29 @@ BUILTIN_PROFILES: list[ModelProfile] = [
         max_retries=2,
     ),
     ModelProfile(
-        name="general_response",
+        name="general_response_openai",
         provider="openai",
         model_id="gpt-4o-mini",
         temperature=0.7,
         max_tokens=1024,
+        timeout=30.0,
+        max_retries=2,
+    ),
+    ModelProfile(
+        name="embeddings",
+        provider="nvidia_nim",
+        model_id="nvidia/nemotron-3.5-embed-8b",
+        temperature=0.0,
+        max_tokens=512,
+        timeout=30.0,
+        max_retries=2,
+    ),
+    ModelProfile(
+        name="embeddings_openai",
+        provider="openai",
+        model_id="text-embedding-3-small",
+        temperature=0.0,
+        max_tokens=512,
         timeout=30.0,
         max_retries=2,
     ),

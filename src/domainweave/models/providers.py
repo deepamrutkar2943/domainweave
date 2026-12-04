@@ -20,6 +20,7 @@ Adding a new provider
 
 from __future__ import annotations
 
+from langchain_core.embeddings import Embeddings
 from langchain_core.language_models.chat_models import BaseChatModel
 
 from domainweave.core.exceptions import ModelGatewayError
@@ -90,3 +91,56 @@ def _build_openai_compatible(
         kwargs["base_url"] = base_url
 
     return ChatOpenAI(**kwargs)  # type: ignore[arg-type]
+
+class _NvidiaAsymmetricEmbeddings(Embeddings):
+    """Routes document indexing vs query search with the required NIM input_type."""
+
+    def __init__(self, passage_client: Embeddings, query_client: Embeddings) -> None:
+        self._passage_client = passage_client
+        self._query_client = query_client
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return self._passage_client.embed_documents(texts)
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._query_client.embed_query(text)
+
+
+def build_embeddings_model(
+    profile: ModelProfile, *, api_key: str, base_url: str = ""
+) -> Embeddings:
+    """Construct an Embeddings client for the given profile."""
+    from langchain_openai import OpenAIEmbeddings  # noqa: PLC0415
+
+    if profile.provider not in SUPPORTED_PROVIDERS:
+        raise ModelGatewayError(
+            f"Provider '{profile.provider}' is not supported for embeddings."
+        )
+
+    if not api_key:
+        raise ModelGatewayError(
+            f"No API key configured for provider '{profile.provider}'."
+        )
+
+    base_kwargs: dict[str, object] = {
+        "model": profile.model_id,
+        "api_key": api_key,
+        "timeout": profile.timeout,
+        "max_retries": profile.max_retries,
+    }
+    if base_url:
+        base_kwargs["base_url"] = base_url
+
+    if profile.provider == "nvidia_nim":
+        base_kwargs["check_embedding_ctx_length"] = False
+        passage_client = OpenAIEmbeddings(
+            **base_kwargs,  # type: ignore[arg-type]
+            model_kwargs={"extra_body": {"input_type": "passage"}},
+        )
+        query_client = OpenAIEmbeddings(
+            **base_kwargs,  # type: ignore[arg-type]
+            model_kwargs={"extra_body": {"input_type": "query"}},
+        )
+        return _NvidiaAsymmetricEmbeddings(passage_client, query_client)
+
+    return OpenAIEmbeddings(**base_kwargs)  # type: ignore[arg-type]

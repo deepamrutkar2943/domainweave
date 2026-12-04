@@ -76,3 +76,72 @@ class ModelGatewayError(AppError):
 
     def __init__(self, message: str) -> None:
         super().__init__(message, error_code=self.error_code)
+
+
+class ToolRegistryError(AppError):
+    """Raised when a tool registry operation fails.
+
+    Covers duplicate registrations, unknown tool lookups, and
+    invalid tool definitions.
+    """
+
+    error_code: str = "TOOL_REGISTRY_ERROR"
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, error_code=self.error_code)
+
+
+class ToolExecutionError(AppError):
+    """Raised when tool execution fails in a controlled manner.
+
+    Covers argument validation failures, output schema mismatches,
+    and implementation errors.  Never exposes raw stack traces or
+    internal details to the API consumer.
+    """
+
+    error_code: str = "TOOL_EXECUTION_ERROR"
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, error_code=self.error_code)
+
+
+class PolicyDeniedError(AppError):
+    """Raised when the Policy Engine denies a tool execution request.
+
+    Carries the tool name and reason so callers can produce
+    informative denial messages.
+    """
+
+    error_code: str = "POLICY_DENIED"
+
+    def __init__(self, tool_name: str, reason: str) -> None:
+        super().__init__(
+            f"Policy denied execution of tool '{tool_name}': {reason}",
+            error_code=self.error_code,
+        )
+        self.tool_name = tool_name
+        self.reason = reason
+
+class KnowledgeError(AppError):
+    """Raised when knowledge ingestion, storage, or retrieval fails."""
+
+    error_code: str = "KNOWLEDGE_ERROR"
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, error_code=self.error_code)
+
+class PlanValidationError(AppError):
+    """Raised when an execution plan fails safety, budget, or schema validation."""
+
+    error_code: str = "PLAN_VALIDATION_ERROR"
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, error_code=self.error_code)
+
+class PlanExecutionError(AppError):
+    """Raised when multi-step plan orchestration fails unexpectedly."""
+
+    error_code: str = "PLAN_EXECUTION_ERROR"
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, error_code=self.error_code)

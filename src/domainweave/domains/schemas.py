@@ -32,6 +32,24 @@ class DomainPolicies(BaseModel):
         default=False,
         description="When True, the Planner may generate multi-step execution plans.",
     )
+    max_plan_steps: int = Field(
+        default=6,
+        ge=1,
+        le=20,
+        description="Maximum total steps allowed in a single execution plan.",
+    )
+    max_replan_iterations: int = Field(
+        default=2,
+        ge=0,
+        le=5,
+        description="Maximum replanning loops allowed within a single run.",
+    )
+    execution_timeout_seconds: float = Field(
+        default=120.0,
+        gt=0.0,
+        le=600.0,
+        description="Maximum wall-clock budget in seconds for a multi-step run.",
+    )
 
 
 class DomainConfig(BaseModel):

@@ -1,0 +1,26 @@
+# DomainWeave — Banking domain configuration
+
+domain_id: banking
+version: "1.0"
+display_name: "Personal Banking & Risk"
+description: "Supports multi-step transaction monitoring, anomaly analysis, and policy grounding."
+
+permitted_model_profiles:
+  - classification
+  - general_response
+  - embeddings
+
+enabled_capabilities:
+  - list_recent_transactions
+  - flag_suspicious_transaction
+
+knowledge_collections:
+  - banking_policies
+
+policies:
+  max_tool_calls_per_run: 5
+  require_citations: true
+  allow_multi_step: true
+  max_plan_steps: 6
+  max_replan_iterations: 2
+  execution_timeout_seconds: 120.0

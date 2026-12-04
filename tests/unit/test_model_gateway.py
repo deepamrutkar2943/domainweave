@@ -21,11 +21,12 @@ from domainweave.models.schemas import BUILTIN_PROFILES, ModelProfile
 
 
 def fake_settings(**overrides: object) -> AppSettings:
-    """Return test AppSettings with a dummy API key so validation passes."""
+    """Return test AppSettings with dummy API keys for providers."""
     defaults = {
         "environment": Environment.TESTING,
+        "model_provider": "nvidia_nim",
+        "nvidia_nim_api_key": "nvapi-test-fake-key",
         "openai_api_key": "sk-test-fake-key",
-        "nvidia_nim_api_key": "",
     }
     defaults.update(overrides)
     return AppSettings(**defaults)  # type: ignore[arg-type]
@@ -35,8 +36,8 @@ def fake_profile(**overrides: object) -> ModelProfile:
     """Return a ModelProfile suitable for tests."""
     defaults = {
         "name": "test_profile",
-        "provider": "openai",
-        "model_id": "gpt-4o-mini",
+        "provider": "nvidia_nim",
+        "model_id": "meta/llama-3.1-8b-instruct",
         "temperature": 0.0,
         "max_tokens": 256,
         "timeout": 10.0,
@@ -58,6 +59,9 @@ class TestModelProfileSchema:
         names = {p.name for p in BUILTIN_PROFILES}
         assert "classification" in names
         assert "general_response" in names
+        # Check primary provider is nvidia_nim
+        primary = next(p for p in BUILTIN_PROFILES if p.name == "classification")
+        assert primary.provider == "nvidia_nim"
 
     def test_temperature_bounds(self) -> None:
         with pytest.raises((ValueError, TypeError)):
@@ -89,7 +93,7 @@ class TestProviderFactory:
             build_chat_model(profile, api_key="key")
 
     def test_missing_api_key_raises(self) -> None:
-        profile = fake_profile(provider="openai")
+        profile = fake_profile(provider="nvidia_nim")
         with pytest.raises(ModelGatewayError, match="API key"):
             build_chat_model(profile, api_key="")
 
@@ -98,7 +102,7 @@ class TestProviderFactory:
         assert "nvidia_nim" in SUPPORTED_PROVIDERS
 
     def test_openai_client_constructed(self, mocker: MockerFixture) -> None:
-        """Verify ChatOpenAI is constructed with correct kwargs."""
+        """Verify ChatOpenAI is constructed with correct kwargs for OpenAI."""
         mock_cls = mocker.patch("langchain_openai.ChatOpenAI")
         mock_cls.return_value = mocker.MagicMock(spec=BaseChatModel)
 
@@ -109,7 +113,7 @@ class TestProviderFactory:
         call_kwargs = mock_cls.call_args.kwargs
         assert call_kwargs["model"] == "gpt-4o-mini"
         assert call_kwargs["api_key"] == "sk-fake"
-        assert "base_url" not in call_kwargs  # no override for vanilla OpenAI
+        assert "base_url" not in call_kwargs
 
     def test_nvidia_nim_passes_base_url(self, mocker: MockerFixture) -> None:
         """Verify base_url is forwarded for NVIDIA NIM."""
@@ -125,6 +129,7 @@ class TestProviderFactory:
 
         call_kwargs = mock_cls.call_args.kwargs
         assert call_kwargs["base_url"] == "https://integrate.api.nvidia.com/v1"
+        assert call_kwargs["api_key"] == "nvapi-fake"
 
 
 # ---------------------------------------------------------------------------
@@ -162,12 +167,12 @@ class TestModelGateway:
         mock_cls = mocker.patch("langchain_openai.ChatOpenAI")
         mock_cls.return_value = mocker.MagicMock(spec=BaseChatModel)
 
-        gateway = ModelGateway(fake_settings(openai_api_key="sk-fake"))
+        gateway = ModelGateway(fake_settings(nvidia_nim_api_key="nvapi-fake"))
         model = gateway.get_chat_model("classification")
         assert model is mock_cls.return_value
 
-    def test_missing_api_key_for_openai_raises(self) -> None:
-        gateway = ModelGateway(fake_settings(openai_api_key=""))
+    def test_missing_api_key_for_nvidia_nim_raises(self) -> None:
+        gateway = ModelGateway(fake_settings(nvidia_nim_api_key=""))
         with pytest.raises(ModelGatewayError, match="API key"):
             gateway.get_chat_model("classification")
 
@@ -198,7 +203,7 @@ class TestModelGateway:
     def test_extra_profile_overrides_builtin(self, mocker: MockerFixture) -> None:
         """An extra profile with the same name as a builtin replaces it."""
         mocker.patch("langchain_openai.ChatOpenAI")
-        custom = fake_profile(name="classification", model_id="gpt-3.5-turbo")
+        custom = fake_profile(name="classification", model_id="meta/llama-3.1-70b-instruct")
         gateway = ModelGateway(fake_settings(), extra_profiles=[custom])
         # Should not raise; the custom profile is used
         gateway.get_chat_model("classification")

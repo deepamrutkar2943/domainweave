@@ -24,17 +24,13 @@ def configure_test_logging() -> None:
 
 @pytest.fixture()
 def test_settings() -> AppSettings:
-    """Return a minimal AppSettings instance configured for testing.
-
-    Environment variables on the host machine are intentionally ignored so
-    that CI and local runs produce identical behaviour.
-    """
+    """Return a minimal AppSettings instance configured for testing."""
     return AppSettings(
         app_name="DomainWeave-Test",
         environment=Environment.TESTING,
         log_level=LogLevel.DEBUG,
+        database_url="sqlite+aiosqlite:///:memory:",
     )
-
 
 @pytest.fixture()
 def test_client(test_settings: AppSettings) -> TestClient:

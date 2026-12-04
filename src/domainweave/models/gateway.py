@@ -18,11 +18,12 @@ from __future__ import annotations
 
 import logging
 
+from langchain_core.embeddings import Embeddings
 from langchain_core.language_models.chat_models import BaseChatModel
 
 from domainweave.core.config import AppSettings
 from domainweave.core.exceptions import ModelGatewayError
-from domainweave.models.providers import build_chat_model
+from domainweave.models.providers import build_chat_model, build_embeddings_model
 from domainweave.models.schemas import BUILTIN_PROFILES, ModelProfile
 
 logger = logging.getLogger("domainweave.models.gateway")
@@ -102,6 +103,34 @@ class ModelGateway:
         )
 
         return build_chat_model(profile, api_key=api_key, base_url=base_url)
+
+    def get_embeddings_model(
+        self,
+        profile_name: str = "embeddings",
+        *,
+        permitted_profiles: list[str] | None = None,
+    ) -> Embeddings:
+        """Return an Embeddings client for the named profile.
+
+        Args:
+            profile_name:       Name of the desired profile (default: 'embeddings').
+            permitted_profiles: When provided, the requested profile must appear in this list.
+
+        Returns:
+            An :class:`Embeddings` instance ready for invocation.
+        """
+        profile = self._resolve_profile(profile_name)
+        self._check_permitted(profile_name, permitted_profiles)
+        api_key, base_url = self._resolve_credentials(profile)
+
+        logger.debug(
+            "Building embeddings model for profile '%s' (provider='%s', model='%s').",
+            profile_name,
+            profile.provider,
+            profile.model_id,
+        )
+
+        return build_embeddings_model(profile, api_key=api_key, base_url=base_url)
 
     def list_profiles(self) -> list[str]:
         """Return the sorted list of registered profile names."""

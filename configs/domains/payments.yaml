@@ -1,0 +1,26 @@
+# DomainWeave — Payments domain configuration
+
+domain_id: payments
+version: "1.0"
+display_name: "Payments & Billing"
+description: "Handles payment status inquiries and refund operations."
+
+permitted_model_profiles:
+  - classification
+  - general_response
+  - embeddings
+
+enabled_capabilities:
+  - lookup_payment_status
+  - request_refund
+
+knowledge_collections:
+  - payment_policies
+
+policies:
+  max_tool_calls_per_run: 5
+  require_citations: true
+  allow_multi_step: true
+  max_plan_steps: 6
+  max_replan_iterations: 2
+  execution_timeout_seconds: 120.0

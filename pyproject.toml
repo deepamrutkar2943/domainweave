@@ -16,6 +16,14 @@ dependencies = [
     "langchain-core>=1.7.0",
     "langchain-openai>=1.7.2",
     "pyyaml>=6.0.3",
+    "langgraph>=1.2.18",
+    "dotenv>=0.9.9",
+    "jsonschema>=4.26.0",
+    "pip>=26.3",
+    "sqlalchemy>=2.0.30",
+    "asyncmy>=0.2.9",
+    "aiosqlite>=0.20.0",
+    "chromadb>=1.5.9",
 ]
 
 [project.optional-dependencies]

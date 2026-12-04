@@ -73,21 +73,57 @@ class AppSettings(BaseSettings):
 
     # --- Model Gateway ---
     model_provider: str = Field(
-        default="openai",
-        description="Active model provider identifier. Supported: 'openai', 'nvidia_nim'.",
+        default="nvidia_nim",
+        description="Active model provider identifier. Supported: 'nvidia_nim', 'openai'.",
     )
-    openai_api_key: str = Field(
-        default="",
-        description="API key for the OpenAI provider. Required when model_provider='openai'.",
-    )
-    # NVIDIA NIM uses OpenAI-compatible endpoints; only the base_url differs.
     nvidia_nim_api_key: str = Field(
         default="",
-        description="API key for NVIDIA NIM. Required when model_provider='nvidia_nim'.",
+        description="API key for NVIDIA NIM. Primary LLM provider.",
     )
     nvidia_nim_base_url: str = Field(
         default="https://integrate.api.nvidia.com/v1",
         description="Base URL for the NVIDIA NIM OpenAI-compatible endpoint.",
+    )
+    openai_api_key: str = Field(
+        default="",
+        description="API key for OpenAI. Used as fallback or secondary provider.",
+    )
+
+    # --- Database (Milestone 5A) ---
+    database_url: str = Field(
+        default="mysql+asyncmy://root:root@localhost:3306/domainweave",
+        description="Async database connection URL. Supports MySQL and SQLite.",
+    )
+    db_pool_size: int = Field(
+        default=5,
+        ge=1,
+        le=50,
+        description="Database connection pool size.",
+    )
+    db_max_overflow: int = Field(
+        default=10,
+        ge=0,
+        le=50,
+        description="Maximum overflow connections in the pool.",
+    )
+    db_pool_timeout: float = Field(
+        default=30.0,
+        ge=1.0,
+        description="Connection pool acquisition timeout in seconds.",
+    )
+    db_pool_recycle: int = Field(
+        default=3600,
+        ge=60,
+        description="Seconds after which connections are recycled (avoids MySQL timeouts).",
+    )
+    db_echo: bool = Field(
+        default=False,
+        description="Enable SQL statement logging for debugging.",
+    )
+    # ---- Vector Store ---
+    vector_db_dir: str = Field(
+        default="data/vectorstore",
+        description="Local directory path for persistent ChromaDB storage"
     )
 
     @field_validator("log_level", mode="before")
@@ -128,3 +164,7 @@ def get_settings() -> AppSettings:
     """
     return AppSettings()
 
+database_url: str = "mysql+asyncmy://root:password@localhost:3306/domainweave"
+db_pool_size: int = 10
+db_max_overflow: int = 20
+db_pool_recycle: int = 3600  # Crucial for MySQL to avoid idle disconnects

@@ -6,10 +6,10 @@ import textwrap
 from pathlib import Path
 
 import pytest
-from configs.domains.schemas import DomainConfig
 
 from domainweave.core.exceptions import ConfigurationError, DomainNotFoundError
 from domainweave.domains.registry import DomainRegistry
+from domainweave.domains.schemas import DomainConfig
 
 # ---------------------------------------------------------------------------
 # Helpers
