@@ -40,6 +40,7 @@ def build_document(
     source: str,
     collection: str,
     doc_id: str | None = None,
+    tenant_id: str = "shared",
     metadata: dict[str, Any] | None = None,
 ) -> Document:
     """Build an immutable Document with an automatically computed content_hash."""
@@ -53,6 +54,7 @@ def build_document(
         content=stripped,
         source=source,
         collection=collection,
+        tenant_id=tenant_id,
         content_hash=compute_content_hash(stripped),
         metadata=dict(metadata or {}),
     )
@@ -87,6 +89,7 @@ class MarkdownChunker:
                     "doc_id": document.doc_id,
                     "source": document.source,
                     "collection": document.collection,
+                    "tenant_id": document.tenant_id,
                     "content_hash": document.content_hash,
                     "chunk_index": chunk_index,
                     "section_header": section_header or "",

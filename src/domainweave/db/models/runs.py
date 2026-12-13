@@ -35,3 +35,10 @@ class AgentRunRecord(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+    tenant_id: Mapped[str] = mapped_column(
+        String(64), index=True, nullable=False, default="default"
+    )
+    principal_id: Mapped[str] = mapped_column(
+        String(128), index=True, nullable=False, default="anonymous"
+    )
+    thread_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)

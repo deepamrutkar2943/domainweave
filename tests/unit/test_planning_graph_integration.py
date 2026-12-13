@@ -127,9 +127,7 @@ class TestMultiStepGraphIntegration:
         ]
 
         gateway.get_chat_model = MagicMock(
-            side_effect=lambda name, **kw: (
-                mock_classif if name == "classification" else mock_gen
-            )
+            side_effect=lambda name, **kw: mock_classif if name == "classification" else mock_gen
         )
 
         graph = build_cognitive_graph(
@@ -299,9 +297,7 @@ class TestMultiStepGraphIntegration:
         mock_gen = MagicMock()
         mock_gen.invoke.return_value = MagicMock(content="Recovered via fallback transactions.")
         gateway.get_chat_model = MagicMock(
-            side_effect=lambda name, **kw: (
-                mock_classif if name == "classification" else mock_gen
-            )
+            side_effect=lambda name, **kw: mock_classif if name == "classification" else mock_gen
         )
 
         graph = build_cognitive_graph(
@@ -338,20 +334,16 @@ class TestMultiStepGraphIntegration:
         )
 
         mock_classif = MagicMock()
-        mock_classif.with_structured_output.return_value.invoke.return_value = (
-            IntentAnalysisResult(
-                category=IntentCategory.INFORMATIONAL,
-                task_type=TaskType.MULTI_STEP,
-                rationale="Complex request.",
-                is_complex=True,
-            )
+        mock_classif.with_structured_output.return_value.invoke.return_value = IntentAnalysisResult(
+            category=IntentCategory.INFORMATIONAL,
+            task_type=TaskType.MULTI_STEP,
+            rationale="Complex request.",
+            is_complex=True,
         )
         mock_gen = MagicMock()
         mock_gen.invoke.return_value = MagicMock(content="Handled via simple workflow.")
         gateway.get_chat_model = MagicMock(
-            side_effect=lambda name, **kw: (
-                mock_classif if name == "classification" else mock_gen
-            )
+            side_effect=lambda name, **kw: mock_classif if name == "classification" else mock_gen
         )
 
         graph = build_cognitive_graph(

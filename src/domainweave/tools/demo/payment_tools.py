@@ -155,4 +155,3 @@ def register_demo_payment_tools(registry: ToolRegistry) -> None:
     """
     registry.register(LOOKUP_PAYMENT_STATUS_DEFINITION, lookup_payment_status_impl)
     registry.register(REQUEST_REFUND_DEFINITION, request_refund_impl)
-

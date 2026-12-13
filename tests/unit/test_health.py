@@ -63,4 +63,3 @@ class TestCreateApp:
         settings = AppSettings(app_name="StateTest")
         app = create_app(settings=settings)
         assert app.state.settings.app_name == "StateTest"
-

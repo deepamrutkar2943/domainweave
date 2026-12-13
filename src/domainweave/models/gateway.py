@@ -61,9 +61,7 @@ class ModelGateway:
         for profile in extra_profiles or []:
             self._profiles[profile.name] = profile
 
-        logger.debug(
-            "ModelGateway initialised with profiles: %s", sorted(self._profiles)
-        )
+        logger.debug("ModelGateway initialised with profiles: %s", sorted(self._profiles))
 
     # ------------------------------------------------------------------
     # Public interface
@@ -148,9 +146,7 @@ class ModelGateway:
             )
         return self._profiles[profile_name]
 
-    def _check_permitted(
-        self, profile_name: str, permitted_profiles: list[str] | None
-    ) -> None:
+    def _check_permitted(self, profile_name: str, permitted_profiles: list[str] | None) -> None:
         if permitted_profiles is None:
             return  # no restriction applied
         if profile_name not in permitted_profiles:

@@ -48,6 +48,8 @@ class KnowledgeRetriever:
         allowed_collections: list[str],
         top_k: int | None = None,
         min_score: float | None = None,
+        tenant_id: str | None = None,
+        include_shared: bool = True,
     ) -> RetrievedContext:
         """Search allowed collections and return formatted context with provenance."""
         cleaned_query = query.strip()
@@ -75,6 +77,8 @@ class KnowledgeRetriever:
                 collection=collection,
                 query_embedding=query_vector,
                 top_k=effective_k,
+                tenant_id=tenant_id,
+                include_shared=include_shared,
             )
             for chunk, vector_score in matches:
                 if vector_score < threshold:
@@ -119,9 +123,7 @@ class KnowledgeRetriever:
                 )
             )
             header_label = f" | section: {chunk.section_header}" if chunk.section_header else ""
-            context_blocks.append(
-                f"{tag} (source: {chunk.source}{header_label})\n{chunk.text}"
-            )
+            context_blocks.append(f"{tag} (source: {chunk.source}{header_label})\n{chunk.text}")
 
         return RetrievedContext(
             formatted_text="\n\n".join(context_blocks),
@@ -135,11 +137,7 @@ class KnowledgeRetriever:
         citations: list[Citation] = []
         for item in results:
             text = item.chunk.text.strip().replace("\n", " ")
-            excerpt = (
-                f"{text[: max_excerpt_len - 3]}..."
-                if len(text) > max_excerpt_len
-                else text
-            )
+            excerpt = f"{text[: max_excerpt_len - 3]}..." if len(text) > max_excerpt_len else text
             citations.append(
                 Citation(
                     tag=item.provenance.citation_tag,

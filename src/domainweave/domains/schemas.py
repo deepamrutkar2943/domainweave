@@ -50,6 +50,22 @@ class DomainPolicies(BaseModel):
         le=600.0,
         description="Maximum wall-clock budget in seconds for a multi-step run.",
     )
+    max_agent_invocations: int = Field(
+        default=6,
+        ge=1,
+        le=20,
+        description="Maximum specialist agent invocations allowed per run.",
+    )
+    max_delegation_depth: int = Field(
+        default=1,
+        ge=1,
+        le=3,
+        description="Maximum allowed delegation depth from Supervisor to specialists.",
+    )
+    allow_parallel_agents: bool = Field(
+        default=True,
+        description="When True, Supervisor may execute independent safe specialist tasks concurrently.",
+    )
 
 
 class DomainConfig(BaseModel):
@@ -80,6 +96,26 @@ class DomainConfig(BaseModel):
         default_factory=list,
         description="Knowledge collection identifiers accessible to this domain.",
     )
+    allowed_agents: list[str] = Field(
+        default_factory=list,
+        description="Specialist agent IDs allowed for delegation in this domain.",
+    )
+    allowed_tenants: list[str] = Field(
+        default_factory=list,
+        description="Tenant IDs allowed to invoke this domain (empty or ['*'] allows any valid tenant).",
+    )
+    required_roles: list[str] = Field(
+        default_factory=list,
+        description="Principal roles required to access this domain (any match permits).",
+    )
+    required_permissions: list[str] = Field(
+        default_factory=list,
+        description="Principal permissions required to access this domain (all required).",
+    )
+    allow_unauthenticated: bool = Field(
+        default=True,
+        description="When False, rejects unauthenticated principals even in dev/test mode.",
+    )
     policies: DomainPolicies = Field(
         default_factory=DomainPolicies,
         description="Domain-level policy overrides.",
@@ -99,16 +135,21 @@ class DomainConfig(BaseModel):
             )
         if " " in stripped:
             raise ValueError(
-                f"domain_id must not contain spaces. Got: '{stripped}'. "
-                "Use underscores instead."
+                f"domain_id must not contain spaces. Got: '{stripped}'. Use underscores instead."
             )
         return stripped
 
-    @field_validator("permitted_model_profiles")
+    @field_validator(
+        "permitted_model_profiles",
+        "allowed_agents",
+        "allowed_tenants",
+        "required_roles",
+        "required_permissions",
+    )
     @classmethod
-    def validate_profiles_not_empty_strings(cls, values: list[str]) -> list[str]:
-        """Reject lists that contain blank profile name entries."""
+    def validate_non_empty_entries(cls, values: list[str]) -> list[str]:
+        """Reject lists that contain blank identifier entries."""
         for v in values:
             if not v.strip():
-                raise ValueError("permitted_model_profiles must not contain blank entries.")
+                raise ValueError("Configured list entries must not be blank.")
         return values

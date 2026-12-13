@@ -27,9 +27,7 @@ class ModelProfile(BaseModel):
     name: str = Field(
         description="Stable profile name used by all callers (e.g. 'classification')."
     )
-    provider: str = Field(
-        description="Provider identifier. Supported: 'nvidia_nim', 'openai'."
-    )
+    provider: str = Field(description="Provider identifier. Supported: 'nvidia_nim', 'openai'.")
     model_id: str = Field(
         description="Provider-specific model identifier (e.g. 'meta/llama-3.1-8b-instruct')."
     )

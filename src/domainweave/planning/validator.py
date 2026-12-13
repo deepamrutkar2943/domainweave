@@ -130,9 +130,7 @@ class PlanValidator:
         for step in steps:
             for dep in step.depends_on:
                 if dep == step.step_id:
-                    raise PlanValidationError(
-                        f"Step '{step.step_id}' cannot depend on itself."
-                    )
+                    raise PlanValidationError(f"Step '{step.step_id}' cannot depend on itself.")
                 if dep not in valid_targets:
                     raise PlanValidationError(
                         f"Step '{step.step_id}' depends on unknown step '{dep}'."
@@ -188,9 +186,7 @@ class PlanValidator:
         domain_allowed_tools: list[str],
     ) -> None:
         if not step.tool_name or not step.tool_name.strip():
-            raise PlanValidationError(
-                f"Tool step '{step.step_id}' is missing a valid tool_name."
-            )
+            raise PlanValidationError(f"Tool step '{step.step_id}' is missing a valid tool_name.")
 
         tool_name = step.tool_name.strip()
         if tool_name not in domain_allowed_tools:
@@ -206,9 +202,7 @@ class PlanValidator:
             ) from exc
 
         if not defn.enabled:
-            raise PlanValidationError(
-                f"Tool '{tool_name}' in step '{step.step_id}' is disabled."
-            )
+            raise PlanValidationError(f"Tool '{tool_name}' in step '{step.step_id}' is disabled.")
 
         try:
             jsonschema.validate(instance=step.arguments, schema=defn.input_schema)

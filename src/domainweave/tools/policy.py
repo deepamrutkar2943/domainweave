@@ -34,24 +34,59 @@ class PolicyDecision(str, Enum):
 class ExecutionPrincipal:
     """Trusted execution context for the requesting actor.
 
-    This is constructed by server-side code, never from client input.
-    When authentication is not implemented, use the default unauthenticated
-    principal which has no permissions and no privileged identity.
-
-    Attributes:
-        principal_id: Stable identifier for the actor (e.g. user ID, service name).
-        permissions:  Set of permission identifiers the actor holds.
-        is_authenticated: Whether the actor's identity has been verified.
+    Constructed exclusively by server-side authentication dependencies,
+    never from client request bodies or unverified headers.
     """
 
     principal_id: str = "anonymous"
+    tenant_id: str = "default"
+    roles: frozenset[str] = field(default_factory=frozenset)
     permissions: frozenset[str] = field(default_factory=frozenset)
     is_authenticated: bool = False
+    auth_method: str = "unauthenticated"
 
     @classmethod
-    def unauthenticated(cls) -> ExecutionPrincipal:
-        """Create the default unauthenticated principal with no permissions."""
-        return cls()
+    def unauthenticated(cls, *, tenant_id: str = "default") -> ExecutionPrincipal:
+        """Create an explicit unauthenticated principal with zero roles/permissions."""
+        return cls(
+            principal_id="anonymous",
+            tenant_id=tenant_id,
+            roles=frozenset(),
+            permissions=frozenset(),
+            is_authenticated=False,
+            auth_method="unauthenticated",
+        )
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialize principal context into a plain JSON-safe dictionary."""
+        return {
+            "principal_id": self.principal_id,
+            "tenant_id": self.tenant_id,
+            "roles": sorted(self.roles),
+            "permissions": sorted(self.permissions),
+            "is_authenticated": self.is_authenticated,
+            "auth_method": self.auth_method,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, object] | None) -> ExecutionPrincipal:
+        """Reconstruct a server-side ExecutionPrincipal from internal state."""
+        if not data:
+            return cls.unauthenticated()
+        raw_roles = data.get("roles") or []
+        raw_perms = data.get("permissions") or []
+        return cls(
+            principal_id=str(data.get("principal_id") or "anonymous"),
+            tenant_id=str(data.get("tenant_id") or "default"),
+            roles=frozenset(str(r) for r in raw_roles)
+            if isinstance(raw_roles, (list, set, tuple, frozenset))
+            else frozenset(),
+            permissions=frozenset(str(p) for p in raw_perms)
+            if isinstance(raw_perms, (list, set, tuple, frozenset))
+            else frozenset(),
+            is_authenticated=bool(data.get("is_authenticated", False)),
+            auth_method=str(data.get("auth_method") or "unauthenticated"),
+        )
 
 
 @dataclass(frozen=True)
@@ -160,10 +195,11 @@ class PolicyEngine:
             )
 
         # 5. All checks passed
-        logger.info("ALLOW: Tool '%s' authorized for principal '%s'.", tool_name, principal.principal_id)
+        logger.info(
+            "ALLOW: Tool '%s' authorized for principal '%s'.", tool_name, principal.principal_id
+        )
         return PolicyResult(
             decision=PolicyDecision.ALLOW,
             reason="All policy checks passed.",
             tool_name=tool_name,
         )
-

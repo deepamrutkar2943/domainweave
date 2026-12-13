@@ -104,4 +104,3 @@ class TestEnvFileLoading:
         assert settings.app_name == "EnvApp"
         assert settings.log_level == LogLevel.WARNING
         assert settings.environment == Environment.PRODUCTION
-

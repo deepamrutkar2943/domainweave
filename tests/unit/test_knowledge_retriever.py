@@ -28,9 +28,7 @@ class KeywordEmbeddings(Embeddings):
 
 
 class TestKnowledgeRetriever:
-    def test_retriever_enforces_allowed_collections_and_threshold(
-        self, tmp_path: Path
-    ) -> None:
+    def test_retriever_enforces_allowed_collections_and_threshold(self, tmp_path: Path) -> None:
         store = ChromaKnowledgeStore(persist_dir=tmp_path / "chroma")
         embeddings = KeywordEmbeddings()
         ingestor = KnowledgeIngestor(store=store, embeddings=embeddings)

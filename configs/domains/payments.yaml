@@ -17,6 +17,10 @@ enabled_capabilities:
 knowledge_collections:
   - payment_policies
 
+allowed_agents:
+  - knowledge_research_agent
+  - domain_operations_agent
+
 policies:
   max_tool_calls_per_run: 5
   require_citations: true
@@ -24,3 +28,6 @@ policies:
   max_plan_steps: 6
   max_replan_iterations: 2
   execution_timeout_seconds: 120.0
+  max_agent_invocations: 6
+  max_delegation_depth: 1
+  allow_parallel_agents: true

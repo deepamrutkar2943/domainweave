@@ -132,6 +132,9 @@ class ChromaKnowledgeStore:
         collection: str,
         query_embedding: list[float],
         top_k: int = 5,
+        *,
+        tenant_id: str | None = None,
+        include_shared: bool = True,
     ) -> list[tuple[DocumentChunk, float]]:
         """Query one collection and return (DocumentChunk, similarity_score) pairs."""
         if top_k <= 0:
@@ -143,11 +146,18 @@ class ChromaKnowledgeStore:
             return []
 
         effective_k = min(top_k, count)
-        raw = col.query(
-            query_embeddings=[query_embedding],
-            n_results=effective_k,
-            include=["documents", "metadatas", "distances"],
-        )
+        query_kwargs: dict[str, Any] = {
+            "query_embeddings": [query_embedding],
+            "n_results": effective_k,
+            "include": ["documents", "metadatas", "distances"],
+        }
+        if tenant_id is not None:
+            allowed_tenants = [tenant_id]
+            if include_shared and "shared" not in allowed_tenants:
+                allowed_tenants.append("shared")
+            query_kwargs["where"] = {"tenant_id": {"$in": allowed_tenants}}
+
+        raw = col.query(**query_kwargs)
 
         ids = (raw.get("ids") or [[]])[0]
         docs = (raw.get("documents") or [[]])[0]

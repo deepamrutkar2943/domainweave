@@ -60,9 +60,7 @@ class ToolRegistry:
                 "Duplicate registrations are not allowed."
             )
         if not callable(implementation):
-            raise ToolRegistryError(
-                f"Implementation for tool '{definition.name}' is not callable."
-            )
+            raise ToolRegistryError(f"Implementation for tool '{definition.name}' is not callable.")
         self._tools[definition.name] = (definition, implementation)
         logger.info("Registered tool '%s' (risk=%s).", definition.name, definition.risk_level.value)
 
@@ -80,8 +78,7 @@ class ToolRegistry:
         """
         if tool_name not in self._tools:
             raise ToolRegistryError(
-                f"Tool '{tool_name}' is not registered. "
-                f"Available tools: {sorted(self._tools)}."
+                f"Tool '{tool_name}' is not registered. Available tools: {sorted(self._tools)}."
             )
         return self._tools[tool_name]
 
@@ -114,4 +111,3 @@ class ToolRegistry:
         Does not expose implementation callables.
         """
         return [defn for defn, _ in sorted(self._tools.values(), key=lambda t: t[0].name)]
-

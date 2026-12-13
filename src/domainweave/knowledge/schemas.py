@@ -26,7 +26,12 @@ class Document(BaseModel):
     source: str = Field(description="Source identifier (e.g. 'refund_policy.md' or URL).")
     collection: str = Field(description="Target knowledge collection (e.g. 'payment_policies').")
     content_hash: str = Field(description="SHA-256 hash of the content for deduplication.")
-    metadata: dict[str, Any] = Field(default_factory=dict, description="Arbitrary document metadata.")
+    metadata: dict[str, Any] = Field(
+        default_factory=dict, description="Arbitrary document metadata."
+    )
+    tenant_id: str = Field(
+        default="shared", description="Owning tenant ID or 'shared' for platform-wide domain docs."
+    )
 
 
 class DocumentChunk(BaseModel):
@@ -38,7 +43,9 @@ class DocumentChunk(BaseModel):
     doc_id: str = Field(description="ID of the parent document.")
     text: str = Field(description="Chunk text content.", min_length=1)
     chunk_index: int = Field(ge=0, description="Sequential index within the parent document.")
-    section_header: str | None = Field(default=None, description="Nearest section heading (e.g. '## 2. Refund Window').")
+    section_header: str | None = Field(
+        default=None, description="Nearest section heading (e.g. '## 2. Refund Window')."
+    )
     source: str = Field(description="Source document name or path.")
     collection: str = Field(description="Knowledge collection name.")
     metadata: dict[str, Any] = Field(default_factory=dict, description="Combined chunk metadata.")
@@ -62,16 +69,22 @@ class SearchResult(BaseModel):
     model_config = {"frozen": True}
 
     chunk: DocumentChunk
-    score: float = Field(description="Relevance or cosine similarity score (higher is more relevant).")
+    score: float = Field(
+        description="Relevance or cosine similarity score (higher is more relevant)."
+    )
     provenance: Provenance
 
 
 class RetrievedContext(BaseModel):
     """Aggregated context injected into the LLM prompt."""
 
-    formatted_text: str = Field(description="Pre-formatted text block with citation tags for prompt injection.")
+    formatted_text: str = Field(
+        description="Pre-formatted text block with citation tags for prompt injection."
+    )
     results: list[SearchResult] = Field(default_factory=list, description="Raw search results.")
-    collections_queried: list[str] = Field(default_factory=list, description="Collections that were searched.")
+    collections_queried: list[str] = Field(
+        default_factory=list, description="Collections that were searched."
+    )
 
 
 class Citation(BaseModel):

@@ -1,4 +1,3 @@
-
 # import os
 # from pathlib import Path
 # from modelscope import snapshot_download
@@ -65,12 +64,7 @@ MODEL_PATH = r"F:\OS MODELS\Qwen2.5-Coder-3B-Instruct-GGUF\qwen2.5-coder-3b-inst
 
 print("Loading Qwen model...")
 
-llm = Llama(
-    model_path=MODEL_PATH,
-    n_ctx=2048,
-    n_threads=4,
-    verbose=False
-)
+llm = Llama(model_path=MODEL_PATH, n_ctx=2048, n_threads=4, verbose=False)
 
 print("\nModel loaded successfully!")
 print("Type 'exit' to quit.\n")
@@ -82,11 +76,7 @@ while True:
         break
 
     response = llm.create_chat_completion(
-        messages=[
-            {"role": "user", "content": prompt}
-        ],
-        max_tokens=300,
-        temperature=0.7
+        messages=[{"role": "user", "content": prompt}], max_tokens=300, temperature=0.7
     )
 
     print("\nQwen:", response["choices"][0]["message"]["content"])

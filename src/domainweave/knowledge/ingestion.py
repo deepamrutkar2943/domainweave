@@ -66,9 +66,7 @@ class KnowledgeIngestor:
 
         chunks = self._chunker.chunk_document(document)
         if not chunks:
-            raise KnowledgeError(
-                f"Document '{document.source}' produced zero indexable chunks."
-            )
+            raise KnowledgeError(f"Document '{document.source}' produced zero indexable chunks.")
 
         try:
             vectors = self._embeddings.embed_documents([c.text for c in chunks])

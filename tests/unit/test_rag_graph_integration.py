@@ -50,20 +50,16 @@ class TestRagGraphIntegration:
 
         gateway = ModelGateway(settings=test_settings)
         mock_classif = MagicMock()
-        mock_classif.with_structured_output.return_value.invoke.return_value = (
-            IntentAnalysisResult(
-                category=IntentCategory.INFORMATIONAL,
-                task_type=TaskType.DIRECT_ANSWER,
-                rationale="User asks about refund window policy.",
-            )
+        mock_classif.with_structured_output.return_value.invoke.return_value = IntentAnalysisResult(
+            category=IntentCategory.INFORMATIONAL,
+            task_type=TaskType.DIRECT_ANSWER,
+            rationale="User asks about refund window policy.",
         )
         mock_gen = MagicMock()
         mock_gen.invoke.return_value.content = "Refunds are allowed within 30 days [Doc-1]."
 
         gateway.get_chat_model = MagicMock(
-            side_effect=lambda name, **kw: (
-                mock_classif if name == "classification" else mock_gen
-            )
+            side_effect=lambda name, **kw: mock_classif if name == "classification" else mock_gen
         )
 
         graph = build_cognitive_graph(
@@ -103,20 +99,16 @@ class TestRagGraphIntegration:
         gateway = ModelGateway(settings=test_settings)
 
         mock_classif = MagicMock()
-        mock_classif.with_structured_output.return_value.invoke.return_value = (
-            IntentAnalysisResult(
-                category=IntentCategory.INFORMATIONAL,
-                task_type=TaskType.DIRECT_ANSWER,
-                rationale="General question.",
-            )
+        mock_classif.with_structured_output.return_value.invoke.return_value = IntentAnalysisResult(
+            category=IntentCategory.INFORMATIONAL,
+            task_type=TaskType.DIRECT_ANSWER,
+            rationale="General question.",
         )
         mock_gen = MagicMock()
         mock_gen.invoke.return_value.content = "Direct answer without RAG."
 
         gateway.get_chat_model = MagicMock(
-            side_effect=lambda name, **kw: (
-                mock_classif if name == "classification" else mock_gen
-            )
+            side_effect=lambda name, **kw: mock_classif if name == "classification" else mock_gen
         )
 
         graph = build_cognitive_graph(model_gateway=gateway, knowledge_store=store)

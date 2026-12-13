@@ -160,6 +160,7 @@ def test_api_agent_run_endpoint():
     assert data["response"] == "FastAPI test client response."
     assert data["metadata"]["domain_id"] == "general"
 
+
 def test_api_agent_run_invalid_payload():
     """Test validation errors for empty messages or invalid JSON."""
     settings = AppSettings(environment=Environment.TESTING)

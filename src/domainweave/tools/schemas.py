@@ -151,4 +151,3 @@ class ToolExecutionResult(BaseModel):
         default=False,
         description="True when execution was blocked pending approval.",
     )
-

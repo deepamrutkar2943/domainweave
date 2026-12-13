@@ -121,16 +121,12 @@ class DomainRegistry:
         try:
             raw = path.read_text(encoding="utf-8")
         except OSError as exc:
-            raise ConfigurationError(
-                f"Cannot read domain config file '{path}': {exc}"
-            ) from exc
+            raise ConfigurationError(f"Cannot read domain config file '{path}': {exc}") from exc
 
         try:
             data = yaml.safe_load(raw)
         except yaml.YAMLError as exc:
-            raise ConfigurationError(
-                f"YAML parse error in '{path}': {exc}"
-            ) from exc
+            raise ConfigurationError(f"YAML parse error in '{path}': {exc}") from exc
 
         if not isinstance(data, dict):
             raise ConfigurationError(
@@ -142,8 +138,7 @@ class DomainRegistry:
         except ValidationError as exc:
             # Surface only field-level messages; no internal stack detail.
             errors = "; ".join(
-                f"{'.'.join(str(part) for part in e['loc'])}: {e['msg']}"
-                for e in exc.errors()
+                f"{'.'.join(str(part) for part in e['loc'])}: {e['msg']}" for e in exc.errors()
             )
             raise ConfigurationError(
                 f"Validation failed for domain config '{path}': {errors}"

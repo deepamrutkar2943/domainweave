@@ -92,6 +92,7 @@ def _build_openai_compatible(
 
     return ChatOpenAI(**kwargs)  # type: ignore[arg-type]
 
+
 class _NvidiaAsymmetricEmbeddings(Embeddings):
     """Routes document indexing vs query search with the required NIM input_type."""
 
@@ -113,14 +114,10 @@ def build_embeddings_model(
     from langchain_openai import OpenAIEmbeddings  # noqa: PLC0415
 
     if profile.provider not in SUPPORTED_PROVIDERS:
-        raise ModelGatewayError(
-            f"Provider '{profile.provider}' is not supported for embeddings."
-        )
+        raise ModelGatewayError(f"Provider '{profile.provider}' is not supported for embeddings.")
 
     if not api_key:
-        raise ModelGatewayError(
-            f"No API key configured for provider '{profile.provider}'."
-        )
+        raise ModelGatewayError(f"No API key configured for provider '{profile.provider}'.")
 
     base_kwargs: dict[str, object] = {
         "model": profile.model_id,

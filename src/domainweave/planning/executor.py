@@ -58,6 +58,8 @@ class StepExecutor:
         knowledge_collections: list[str],
         prior_results: list[StepResult],
         executed_idempotency_keys: set[str],
+        principal: ExecutionPrincipal | None = None,
+        tenant_id: str | None = None,
     ) -> StepResult:
         """Execute a single validated PlanStep and return a normalized StepResult."""
         if step.step_type == StepType.TOOL_CALL:
@@ -67,6 +69,7 @@ class StepExecutor:
                 request_id=request_id,
                 enabled_capabilities=enabled_capabilities,
                 executed_idempotency_keys=executed_idempotency_keys,
+                principal=principal,
             )
 
         if step.step_type == StepType.KNOWLEDGE_LOOKUP:
@@ -75,6 +78,7 @@ class StepExecutor:
                 domain_id=domain_id,
                 permitted_profiles=permitted_profiles,
                 knowledge_collections=knowledge_collections,
+                tenant_id=tenant_id,
             )
 
         return self._execute_reasoning_step(
@@ -91,6 +95,7 @@ class StepExecutor:
         request_id: str,
         enabled_capabilities: list[str],
         executed_idempotency_keys: set[str],
+        principal: ExecutionPrincipal | None = None,
     ) -> StepResult:
         tool_name = (step.tool_name or "").strip()
         is_side_effecting = self._is_side_effecting_tool(tool_name)
@@ -118,7 +123,7 @@ class StepExecutor:
                 attempts=0,
             )
 
-        principal = ExecutionPrincipal.unauthenticated()
+        active_principal = principal or ExecutionPrincipal.unauthenticated()
         max_attempts = 1 + (0 if is_side_effecting else step.max_retries)
         attempts = 0
 
@@ -129,7 +134,7 @@ class StepExecutor:
                 arguments=step.arguments,
                 domain_id=domain_id,
                 domain_allowed_tools=enabled_capabilities,
-                principal=principal,
+                principal=active_principal,
                 request_id=request_id,
             )
 
@@ -203,6 +208,7 @@ class StepExecutor:
         domain_id: str,
         permitted_profiles: list[str],
         knowledge_collections: list[str],
+        tenant_id: str | None = None,
     ) -> StepResult:
         if self._retriever is None and self._knowledge_store is None:
             return StepResult(
@@ -241,10 +247,10 @@ class StepExecutor:
                 domain_id=domain_id,
                 query=query,
                 allowed_collections=scoped_collections,
+                tenant_id=tenant_id,
             )
             citations = [
-                c.model_dump()
-                for c in KnowledgeRetriever.build_citations(retrieved.results)
+                c.model_dump() for c in KnowledgeRetriever.build_citations(retrieved.results)
             ]
             return StepResult(
                 step_id=step.step_id,

@@ -93,7 +93,9 @@ class TestStepExecutorAndEvaluator:
         assert mock_write.call_count == 1
 
     def test_approval_required_step_never_invokes_implementation(self, test_settings) -> None:
-        mock_flag = MagicMock(return_value={"flag_id": "F1", "transaction_id": "T1", "status": "flagged"})
+        mock_flag = MagicMock(
+            return_value={"flag_id": "F1", "transaction_id": "T1", "status": "flagged"}
+        )
         flag_defn = ToolDefinition(
             name="custom_flag_tool",
             description="Requires approval.",

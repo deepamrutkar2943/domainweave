@@ -32,6 +32,7 @@ def test_settings() -> AppSettings:
         database_url="sqlite+aiosqlite:///:memory:",
     )
 
+
 @pytest.fixture()
 def test_client(test_settings: AppSettings) -> TestClient:
     """Return an httpx-backed TestClient for the FastAPI application.
@@ -43,4 +44,3 @@ def test_client(test_settings: AppSettings) -> TestClient:
 
     application = create_app(settings=test_settings)
     return TestClient(application)
-

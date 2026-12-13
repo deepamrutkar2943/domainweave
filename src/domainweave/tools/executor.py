@@ -87,6 +87,7 @@ class ToolExecutor:
                     event_type=AuditEventType.POLICY_DECISION,
                     request_id=request_id,
                     domain_id=domain_id,
+                    tenant_id=principal.tenant_id,
                     tool_name=tool_name,
                     principal_id=principal.principal_id,
                     decision=PolicyDecision.DENY.value,
@@ -108,6 +109,7 @@ class ToolExecutor:
                     event_type=AuditEventType.TOOL_VALIDATION_ERROR,
                     request_id=request_id,
                     domain_id=domain_id,
+                    tenant_id=principal.tenant_id,
                     tool_name=tool_name,
                     principal_id=principal.principal_id,
                     execution_status=ToolExecutionStatus.VALIDATION_ERROR.value,
@@ -132,6 +134,7 @@ class ToolExecutor:
                 event_type=AuditEventType.POLICY_DECISION,
                 request_id=request_id,
                 domain_id=domain_id,
+                tenant_id=principal.tenant_id,
                 tool_name=tool_name,
                 principal_id=principal.principal_id,
                 decision=policy_result.decision.value,
@@ -171,6 +174,7 @@ class ToolExecutor:
                     event_type=AuditEventType.TOOL_EXECUTION,
                     request_id=request_id,
                     domain_id=domain_id,
+                    tenant_id=principal.tenant_id,
                     tool_name=tool_name,
                     principal_id=principal.principal_id,
                     decision=PolicyDecision.ALLOW.value,
@@ -192,6 +196,7 @@ class ToolExecutor:
                     event_type=AuditEventType.TOOL_VALIDATION_ERROR,
                     request_id=request_id,
                     domain_id=domain_id,
+                    tenant_id=principal.tenant_id,
                     tool_name=tool_name,
                     principal_id=principal.principal_id,
                     execution_status=ToolExecutionStatus.VALIDATION_ERROR.value,
@@ -210,6 +215,7 @@ class ToolExecutor:
                 event_type=AuditEventType.TOOL_EXECUTION,
                 request_id=request_id,
                 domain_id=domain_id,
+                tenant_id=principal.tenant_id,
                 tool_name=tool_name,
                 principal_id=principal.principal_id,
                 decision=PolicyDecision.ALLOW.value,
@@ -237,11 +243,6 @@ class ToolExecutor:
         try:
             jsonschema.validate(instance=data, schema=schema)
         except jsonschema.ValidationError as exc:
-            raise ToolExecutionError(
-                f"Tool {label} validation failed: {exc.message}"
-            ) from exc
+            raise ToolExecutionError(f"Tool {label} validation failed: {exc.message}") from exc
         except jsonschema.SchemaError as exc:
-            raise ToolExecutionError(
-                f"Tool {label} schema is invalid: {exc.message}"
-            ) from exc
-
+            raise ToolExecutionError(f"Tool {label} schema is invalid: {exc.message}") from exc

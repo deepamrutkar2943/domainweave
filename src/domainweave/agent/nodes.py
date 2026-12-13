@@ -27,7 +27,14 @@ from domainweave.agent.schemas import (
     RunStatus,
     TaskType,
 )
-from domainweave.core.exceptions import PlanExecutionError, PlanValidationError
+from domainweave.agents.dispatcher import AgentDispatcher
+from domainweave.agents.schemas import AgentExecutionStatus
+from domainweave.agents.supervisor import AgentSupervisor
+from domainweave.core.exceptions import (
+    AgentDelegationError,
+    PlanExecutionError,
+    PlanValidationError,
+)
 from domainweave.knowledge.retriever import KnowledgeRetriever
 from domainweave.knowledge.store import ChromaKnowledgeStore
 from domainweave.models.gateway import ModelGateway
@@ -156,9 +163,11 @@ def route_request(state: CognitiveGraphState) -> dict[str, Any]:
             "route": RouteChoice.MULTI_STEP_PLAN.value,
             "run_started_at": state.get("run_started_at") or time.monotonic(),
             "step_results": [],
+            "agent_results": [],
             "executed_idempotency_keys": [],
             "replan_count": 0,
             "tool_calls_used": 0,
+            "agent_invocations_used": 0,
         }
 
     if category == IntentCategory.ACTION.value:
@@ -205,6 +214,12 @@ def create_context_retriever_node(
         domain_id = state.get("domain_id", "")
         message = state.get("message", "")
         permitted = state.get("permitted_profiles", [])
+        raw_principal = state.get("principal")
+        tenant_id = (
+            ExecutionPrincipal.from_dict(raw_principal).tenant_id
+            if isinstance(raw_principal, dict) and raw_principal
+            else None
+        )
 
         try:
             active_retriever = retriever
@@ -223,10 +238,10 @@ def create_context_retriever_node(
                 domain_id=domain_id,
                 query=message,
                 allowed_collections=collections,
+                tenant_id=tenant_id,
             )
             citations = [
-                c.model_dump()
-                for c in KnowledgeRetriever.build_citations(retrieved.results)
+                c.model_dump() for c in KnowledgeRetriever.build_citations(retrieved.results)
             ]
             return {
                 "retrieved_context": retrieved.formatted_text,
@@ -330,8 +345,7 @@ def create_tool_proposal_node(
             if tool_registry.has_tool(tool_name):
                 defn = tool_registry.get_definition(tool_name)
                 tools_desc_parts.append(
-                    f"- {defn.name}: {defn.description}\n"
-                    f"  Input: {defn.input_schema}"
+                    f"- {defn.name}: {defn.description}\n  Input: {defn.input_schema}"
                 )
 
         if not tools_desc_parts:
@@ -403,7 +417,7 @@ def create_tool_execution_node(tool_executor: ToolExecutor):
         enabled_caps = state.get("enabled_capabilities", [])
         request_id = state.get("request_id", "")
 
-        principal = ExecutionPrincipal.unauthenticated()
+        principal = ExecutionPrincipal.from_dict(state.get("principal"))
 
         result = tool_executor.execute(
             tool_name=tool_name,
@@ -607,6 +621,11 @@ def create_step_executor_node(step_executor: StepExecutor):
                 "current_step_id": step.step_id,
             }
 
+        raw_principal = state.get("principal")
+        principal = ExecutionPrincipal.from_dict(raw_principal)
+        tenant_id = (
+            principal.tenant_id if isinstance(raw_principal, dict) and raw_principal else None
+        )
         idem_keys = set(state.get("executed_idempotency_keys", []))
         result = step_executor.execute_step(
             step,
@@ -617,6 +636,8 @@ def create_step_executor_node(step_executor: StepExecutor):
             knowledge_collections=state.get("knowledge_collections", []),
             prior_results=prior_results,
             executed_idempotency_keys=idem_keys,
+            principal=principal,
+            tenant_id=tenant_id,
         )
 
         updated_results = [*state.get("step_results", []), result.model_dump()]
@@ -625,7 +646,9 @@ def create_step_executor_node(step_executor: StepExecutor):
 
         # Merge unique citations collected during knowledge steps
         existing_citations = list(state.get("citations", []))
-        seen_tags = {(c.get("source"), c.get("section"), c.get("excerpt")) for c in existing_citations}
+        seen_tags = {
+            (c.get("source"), c.get("section"), c.get("excerpt")) for c in existing_citations
+        }
         for cit in result.citations:
             key = (cit.get("source"), cit.get("section"), cit.get("excerpt"))
             if key not in seen_tags:
@@ -648,6 +671,226 @@ def create_step_executor_node(step_executor: StepExecutor):
         }
 
     return execute_next_step
+
+
+def create_supervisor_dispatch_node(
+    *,
+    supervisor: AgentSupervisor,
+    dispatcher: AgentDispatcher,
+    step_executor: StepExecutor,
+):
+    """Async node factory coordinating specialist subgraph fan-out and local reasoning."""
+
+    async def supervisor_dispatch(state: CognitiveGraphState) -> dict[str, Any]:
+        budget = _budget_from_state(state)
+        started_at = float(state.get("run_started_at") or time.monotonic())
+        if (time.monotonic() - started_at) > budget.execution_timeout_seconds:
+            return {
+                "plan_status": PlanStatus.BUDGET_EXHAUSTED.value,
+                "plan_validation_error": "Execution time budget exceeded.",
+                "current_step_id": None,
+            }
+
+        plan = ExecutionPlan(**state["plan"])
+        prior_results = [StepResult(**r) for r in state.get("step_results", [])]
+        ready_steps = supervisor.select_ready_steps(plan, prior_results)
+
+        if not ready_steps:
+            return {
+                "plan_status": PlanStatus.COMPLETED.value,
+                "current_step_id": None,
+            }
+
+        # Reasoning steps run locally in the orchestrator without external specialist dispatch
+        if ready_steps[0].step_type == StepType.REASONING:
+            step = ready_steps[0]
+            raw_principal = state.get("principal")
+            principal = ExecutionPrincipal.from_dict(raw_principal)
+            tenant_id = (
+                principal.tenant_id if isinstance(raw_principal, dict) and raw_principal else None
+            )
+            idem_keys = set(state.get("executed_idempotency_keys", []))
+            res = step_executor.execute_step(
+                step,
+                domain_id=state.get("domain_id", ""),
+                request_id=state.get("request_id", ""),
+                permitted_profiles=state.get("permitted_profiles", []),
+                enabled_capabilities=state.get("enabled_capabilities", []),
+                knowledge_collections=state.get("knowledge_collections", []),
+                prior_results=prior_results,
+                executed_idempotency_keys=idem_keys,
+                principal=principal,
+                tenant_id=tenant_id,
+            )
+            return {
+                "current_step_id": step.step_id,
+                "step_results": [*state.get("step_results", []), res.model_dump()],
+                "plan_status": PlanStatus.IN_PROGRESS.value,
+            }
+
+        # Check specialist invocation budget
+        max_invocations = int(state.get("max_agent_invocations", 6))
+        invocations_used = int(state.get("agent_invocations_used", 0))
+        remaining_budget = max_invocations - invocations_used
+        if remaining_budget <= 0:
+            return {
+                "plan_status": PlanStatus.BUDGET_EXHAUSTED.value,
+                "plan_validation_error": (
+                    f"Specialist invocation budget of {max_invocations} exhausted."
+                ),
+            }
+
+        # Check tool call budget for ready tool steps
+        tool_calls_used = int(state.get("tool_calls_used", 0))
+        specialist_candidates = [s for s in ready_steps if s.step_type != StepType.REASONING]
+        batch_steps, run_parallel = supervisor.prepare_batch(
+            ready_steps=specialist_candidates,
+            allow_parallel_agents=bool(state.get("allow_parallel_agents", True)),
+            remaining_invocation_budget=remaining_budget,
+        )
+
+        # Enforce max_tool_calls_per_run before dispatching
+        planned_tool_calls = sum(1 for s in batch_steps if s.step_type == StepType.TOOL_CALL)
+        if tool_calls_used + planned_tool_calls > budget.max_tool_calls:
+            allowed_slots = max(0, budget.max_tool_calls - tool_calls_used)
+            if allowed_slots == 0 and any(s.step_type == StepType.TOOL_CALL for s in batch_steps):
+                return {
+                    "plan_status": PlanStatus.BUDGET_EXHAUSTED.value,
+                    "plan_validation_error": f"Tool call budget of {budget.max_tool_calls} exhausted.",
+                }
+            batch_steps = [batch_steps[0]]
+            run_parallel = False
+
+        domain_id = state.get("domain_id", "")
+        request_id = state.get("request_id", "")
+        allowed_agents = state.get("allowed_agents", [])
+        allowed_tools = state.get("enabled_capabilities", [])
+        allowed_collections = state.get("knowledge_collections", [])
+        permitted_profiles = state.get("permitted_profiles", [])
+        idem_keys_list = list(state.get("executed_idempotency_keys", []))
+        raw_principal = state.get("principal")
+        principal = (
+            ExecutionPrincipal.from_dict(raw_principal)
+            if isinstance(raw_principal, dict) and raw_principal
+            else None
+        )
+
+        tasks = []
+        for step in batch_steps:
+            try:
+                specialist = supervisor.select_specialist(
+                    step,
+                    domain_id=domain_id,
+                    domain_allowed_agents=allowed_agents,
+                )
+            except AgentDelegationError as exc:
+                failed_step = StepResult(
+                    step_id=step.step_id,
+                    step_type=step.step_type,
+                    status=StepStatus.DENIED,
+                    error_message=str(exc),
+                )
+                return {
+                    "current_step_id": step.step_id,
+                    "step_results": [*state.get("step_results", []), failed_step.model_dump()],
+                    "plan_status": PlanStatus.DENIED.value,
+                }
+
+            tasks.append(
+                supervisor.build_task(
+                    step=step,
+                    specialist=specialist,
+                    parent_execution_id=request_id,
+                    domain_id=domain_id,
+                    permitted_profiles=permitted_profiles,
+                    domain_allowed_tools=allowed_tools,
+                    domain_allowed_collections=allowed_collections,
+                    executed_idempotency_keys=idem_keys_list,
+                    principal=principal,
+                )
+            )
+
+        agent_results = await dispatcher.dispatch_batch(
+            tasks,
+            domain_allowed_agents=allowed_agents,
+            domain_allowed_tools=allowed_tools,
+            domain_allowed_collections=allowed_collections,
+            max_delegation_depth=int(state.get("max_delegation_depth", 1)),
+            run_in_parallel=run_parallel,
+        )
+
+        # Aggregate specialist outputs & citations into parent graph state
+        updated_step_results = list(state.get("step_results", []))
+        updated_agent_results = list(state.get("agent_results", []))
+        updated_citations = list(state.get("citations", []))
+        seen_cits = {
+            (c.get("source"), c.get("section"), c.get("excerpt")) for c in updated_citations
+        }
+        idem_keys_set = set(idem_keys_list)
+
+        next_plan_status = PlanStatus.IN_PROGRESS.value
+        for step, a_res in zip(batch_steps, agent_results, strict=False):
+            updated_agent_results.append(a_res.model_dump())
+            invocations_used += 1
+
+            if (
+                step.step_type == StepType.TOOL_CALL
+                and a_res.status != AgentExecutionStatus.SKIPPED
+            ):
+                tool_calls_used += 1
+
+            if a_res.status == AgentExecutionStatus.COMPLETED:
+                s_status = StepStatus.COMPLETED
+                idem_val = a_res.metadata.get("idempotency_key")
+                if idem_val:
+                    idem_keys_set.add(str(idem_val))
+            elif a_res.status == AgentExecutionStatus.SKIPPED:
+                s_status = StepStatus.SKIPPED
+            elif a_res.status == AgentExecutionStatus.PENDING_APPROVAL:
+                s_status = StepStatus.PENDING_APPROVAL
+                next_plan_status = PlanStatus.PENDING_APPROVAL.value
+            elif a_res.status == AgentExecutionStatus.DENIED:
+                s_status = StepStatus.DENIED
+                next_plan_status = PlanStatus.DENIED.value
+            else:
+                s_status = StepStatus.FAILED
+
+            output_payload: dict[str, Any] | str | None = a_res.structured_result
+            if step.step_type == StepType.KNOWLEDGE_LOOKUP and isinstance(
+                a_res.structured_result, dict
+            ):
+                output_payload = a_res.structured_result.get("summary") or a_res.structured_result
+
+            for cit in a_res.evidence_references:
+                key = (cit.get("source"), cit.get("section"), cit.get("excerpt"))
+                if key not in seen_cits:
+                    seen_cits.add(key)
+                    updated_citations.append(cit)
+
+            step_res = StepResult(
+                step_id=step.step_id,
+                step_type=step.step_type,
+                status=s_status,
+                output=output_payload,
+                citations=a_res.evidence_references,
+                error_message=a_res.error_message,
+                requires_approval=a_res.requires_approval,
+                idempotency_key=a_res.metadata.get("idempotency_key"),
+            )
+            updated_step_results.append(step_res.model_dump())
+
+        return {
+            "current_step_id": batch_steps[-1].step_id,
+            "step_results": updated_step_results,
+            "agent_results": updated_agent_results,
+            "citations": updated_citations,
+            "executed_idempotency_keys": sorted(idem_keys_set),
+            "tool_calls_used": tool_calls_used,
+            "agent_invocations_used": invocations_used,
+            "plan_status": next_plan_status,
+        }
+
+    return supervisor_dispatch
 
 
 def create_outcome_evaluator_node(outcome_evaluator: OutcomeEvaluator):
@@ -828,9 +1071,7 @@ def create_final_synthesizer_node(model_gateway: ModelGateway):
         evidence_lines: list[str] = []
         for r in results:
             if r.status in {StepStatus.COMPLETED, StepStatus.SKIPPED}:
-                evidence_lines.append(
-                    f"[{r.step_id} | {r.step_type.value}]: {r.output}"
-                )
+                evidence_lines.append(f"[{r.step_id} | {r.step_type.value}]: {r.output}")
 
         evidence_text = "\n\n".join(evidence_lines) or "No completed step outputs."
         require_citations = bool(state.get("require_citations", False))
@@ -845,9 +1086,7 @@ def create_final_synthesizer_node(model_gateway: ModelGateway):
         final_run_status = RunStatus.COMPLETED.value
         if plan_status in {PlanStatus.BUDGET_EXHAUSTED.value, PlanStatus.FAILED.value}:
             final_run_status = RunStatus.FAILED.value
-            budget_note = (
-                f"\n\nNote: Execution stopped early ({state.get('plan_validation_error') or plan_status})."
-            )
+            budget_note = f"\n\nNote: Execution stopped early ({state.get('plan_validation_error') or plan_status})."
 
         try:
             model = model_gateway.get_chat_model(

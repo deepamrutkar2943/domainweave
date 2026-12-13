@@ -78,6 +78,12 @@ class AgentRunRequest(BaseModel):
         min_length=1,
         max_length=8192,
     )
+    thread_id: str | None = Field(
+        default=None,
+        description="Optional conversation/workflow thread ID for checkpointed continuation.",
+        min_length=1,
+        max_length=64,
+    )
 
     @field_validator("domain_id")
     @classmethod
@@ -122,7 +128,11 @@ class IntentAnalysisResult(BaseModel):
 class AgentRunMetadata(BaseModel):
     """Safe execution metadata returned to the caller."""
 
+    request_id: str = ""
+    thread_id: str = ""
     domain_id: str
+    tenant_id: str = "default"
+    principal_id: str = "anonymous"
     route_taken: str
     intent_category: str
     model_profile_used: str | None = None
@@ -131,6 +141,12 @@ class AgentRunMetadata(BaseModel):
     citations: list[Citation] = Field(default_factory=list)
     plan_steps_executed: int = 0
     replan_count: int = 0
+    agent_invocations: int = 0
+    duration_ms: float | None = None
+    token_usage_status: str = "unavailable"
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    total_tokens: int | None = None
 
 
 class AgentRunResult(BaseModel):
@@ -152,6 +168,7 @@ class CognitiveGraphState(TypedDict, total=False):
     # Inputs & Resolved Context
     domain_id: str
     message: str
+    principal: dict[str, Any]
     permitted_profiles: list[str]
     enabled_capabilities: list[str]
     knowledge_collections: list[str]
@@ -163,6 +180,10 @@ class CognitiveGraphState(TypedDict, total=False):
     max_tool_calls_per_run: int
     max_replan_iterations: int
     execution_timeout_seconds: float
+    allowed_agents: list[str]
+    max_agent_invocations: int
+    max_delegation_depth: int
+    allow_parallel_agents: bool
 
     # Cognitive Decision Outputs
     analysis: dict[str, Any]
@@ -190,6 +211,8 @@ class CognitiveGraphState(TypedDict, total=False):
     replan_count: int
     tool_calls_used: int
     run_started_at: float
+    agent_results: list[dict[str, Any]]
+    agent_invocations_used: int
 
     # Execution Outputs & Status
     response: str

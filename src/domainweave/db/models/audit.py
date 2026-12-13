@@ -35,3 +35,6 @@ class AuditEventRecord(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+    tenant_id: Mapped[str] = mapped_column(
+        String(64), index=True, nullable=False, default="default"
+    )
