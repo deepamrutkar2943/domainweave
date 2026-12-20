@@ -1,5 +1,5 @@
 # --- Stage 1: Builder  ---
-FROM python:3.10-slim AS builder
+FROM python:3.11-slim AS builder
 
 COPY --from=ghcr.io/astral-sh/uv:0.6.14 /uv /uvx /bin/
 
@@ -20,7 +20,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 
 # --- Stage 2: Runtime ---
-FROM python:3.10-slim AS runtime
+FROM python:3.11-slim AS runtime
 
 WORKDIR /app
 
