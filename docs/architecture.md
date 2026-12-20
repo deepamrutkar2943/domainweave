@@ -122,3 +122,30 @@ Cognitive Core       (src/domainweave/agent/graph.py, nodes.py, schemas.py)
    - User asks: *"Check my recent transactions, identify unusual spending, and summarize the findings."*
    - `TaskPlanner` plans: `s1` (`list_recent_transactions`) + `s2` (`knowledge_lookup` in `banking_policies`) -> `s3` (`reasoning`).
    - `AgentSupervisor` dispatches `s1` (`domain_operations_agent`) and `s2` (`knowledge_research_agent`) in parallel, validates & aggregates outputs + `[Doc-1]` citations, runs `s3`, and synthesizes the final response.
+
+---
+
+## Milestone 8: Production Readiness, Security & Deployment
+
+- **Authentication & Principal Propagation (`src/domainweave/auth/jwt.py`, `dependencies.py`)**:
+  - `JWTAuthenticator` validates JWT signatures (`HS256`/`RS256`/`ES256`, JWKS or PEM public key via PyJWT), `iss`, `aud`, `exp`, `sub`, and tenant claims (`tenant_id`/`tid`/`org_id`).
+  - `get_current_principal` constructs a server-side `ExecutionPrincipal` (never trusting actor identity, tenant ID, or permissions from request bodies). Unauthenticated dev fallback is blocked automatically when `ENVIRONMENT=production` or `AUTH_ENABLED=true`.
+- **Authorization & Tenant Isolation (`src/domainweave/auth/authorization.py`, `knowledge/`, `db/`)**:
+  - `authorize_domain_access` enforces `allowed_tenants`, `required_roles`, `required_permissions`, and `allow_unauthenticated` on `DomainConfig`.
+  - `authorize_resource_access` isolates `GET /api/v1/agent/runs` and `GET /api/v1/agent/runs/{request_id}` strictly by `tenant_id` and `principal_id` (tenant admins cannot cross tenant boundaries).
+  - `ChromaKnowledgeStore` & `KnowledgeRetriever` scope vector queries to `[tenant_id, "shared"]` when an authenticated/tenant context is active.
+- **API Security & Resource Limits (`src/domainweave/api/middleware.py`, `security/limits.py`, `models/usage.py`, `runtime/service.py`)**:
+  - `RequestSizeLimitMiddleware` enforces `api_max_request_bytes` (`413`), `TrustedHostMiddleware` validates `Host` headers, and optional `CORSMiddleware` + Uvicorn `--proxy-headers` handle reverse-proxy deployment.
+  - `DatabaseRateLimiter` (`rate_limit_windows` table) enforces cross-process fixed-window limits per principal and per tenant (`429` + `Retry-After`).
+  - `ConcurrencyLimiter` caps global and per-tenant active executions (`429`); `IdempotencyStore` (`idempotency_records`) replays identical `Idempotency-Key` requests and rejects mismatched payloads (`409`).
+  - `AgentRuntimeService` enforces `asyncio.wait_for(..., timeout=execution_timeout_seconds)` (`504`), `graph_recursion_limit`, and `TokenUsageCallbackHandler` (reporting `"available"`, `"partial"`, or `"unavailable"` without fabricating missing provider token counts, enforcing optional `max_tokens_per_run`).
+- **Durable Checkpointing & Migrations (`src/domainweave/db/checkpointer.py`, `alembic/`, `scripts/cleanup_checkpoints.py`)**:
+  - Separates per-execution `request_id` from persistent conversation `thread_id`, rejecting cross-tenant `thread_id` resumption.
+  - `SQLAlchemyCheckpointSaver` persists checkpoints, blobs (`MEDIUMBLOB` on MySQL), and pending writes across restarts in `lg_checkpoints`, `lg_checkpoint_blobs`, and `lg_checkpoint_writes`; `InMemorySaver` remains active in `testing`.
+  - Transient DB failures use bounded exponential backoff (`run_with_retry`), production disables startup `create_all` in favor of `alembic upgrade head`, and `scripts/cleanup_checkpoints.py` prunes expired checkpoints.
+- **Observability (`src/domainweave/core/logging.py`, `core/metrics.py`, `main.py`)**:
+  - `CorrelationIdMiddleware` (`X-Request-ID`) and `ContextVar` logging fields bind `request_id`, `thread_id`, `tenant_id`, and `domain_id`; `CorrelationAndRedactionFilter` scrubs Bearer tokens, JWTs, API keys, and passwords; `JsonLogFormatter` emits single-line JSON when `LOG_FORMAT=json`.
+  - `MetricsCollector` aggregates run, latency, reported token, tool/policy, specialist, and DB retry/error counters without storing prompts or PII, exposed via `/metrics`, `/health/live`, and `/health/ready`.
+- **Containerization & Release Checklist (`Dockerfile`, `docker-compose.yml`, `deploy/nginx.conf`, `.github/workflows/ci.yml`)**:
+  - Multi-stage non-root image (`domainweave` user, port `8080`), controlled `migrate` container before `app` startup, HTTPS Nginx proxy reference, and CI verification.
+  - **Pre-release checklist:** set `ENVIRONMENT=production`, configure `AUTH_JWT_*` / `AUTH_JWKS_URL`, restrict `TRUSTED_HOSTS` and `FORWARDED_ALLOW_IPS`, set `DB_AUTO_CREATE_TABLES=false`, run `alembic upgrade head`, and verify `/health/ready` returns `200`.

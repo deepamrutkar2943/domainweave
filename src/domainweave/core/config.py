@@ -72,7 +72,7 @@ class AppSettings(BaseSettings):
     # --- API ---
     api_host: str = Field(default="0.0.0.0", description="Host address the API server binds to.")
     api_port: int = Field(
-        default=8000, ge=1, le=65535, description="Port the API server listens on."
+        default=8080, ge=1, le=65535, description="Port the API server listens on."
     )
 
     # --- Domain Registry ---

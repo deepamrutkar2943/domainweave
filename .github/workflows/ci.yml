@@ -1,0 +1,72 @@
+name: DomainWeave CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  
+jobs:
+  quality-and-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with: 
+          enable-cache: true
+        
+      - name: Set up Python 3.10
+        run: uv python install 3.10
+
+      - name: Verify uv.lock consistency
+        run: uv lock --check
+
+      - name: Install dependencies
+        run: uv sync --frozen --extra dev
+
+      - name: Run Ruff lint
+        run: uv run ruff check src tests scripts configs alembic
+
+      - name: Run Ruff formatting check
+        run: uv run ruff format --check src tests scripts alembic
+      
+      - name: Validate alembic migrations against SQLite
+        env: 
+          DATABASE_URL: sqlite+aiosqlite:///./ci_migration_check.db
+        run: |
+          uv run alembic upgrade head
+          rm -f ci_migration_check.db
+
+      - name: Run offline unit test suite
+        run: uv run pytest tests/unit -v --tb=short
+
+      - name: Scan Python dependencies for known vulnerabilities
+        run: uvx pip-audit
+
+  docker-verify:
+    runs-on: ubuntu-latest
+    needs: quality-and-tests
+    env:
+      IMAGE_TAG: domainweave:${{ github.sha }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build production Docker image
+        run: docker build -t "${IMAGE_TAG}" .
+
+      - name: Verify non-root user and startup healthcheck
+        run: |
+          CONTAINER_USER=$(docker run --rm --entrypoint id "${IMAGE_TAG}" -u -n)
+          echo "Container user: ${CONTAINER_USER}"
+          test "${CONTAINER_USER}" = "domainweave"
+
+      - name: Scan Docker image with Trivy (if available)
+        uses: aquasecurity/trivy-action@0.28.0
+        continue-on-error: true
+        with:
+          image-ref: domainweave:${{ github.sha }}
+          severity: HIGH,CRITICAL

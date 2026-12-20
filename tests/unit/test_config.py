@@ -23,7 +23,7 @@ class TestAppSettingsDefaults:
 
     def test_default_api_port(self) -> None:
         settings = AppSettings()
-        assert settings.api_port == 8000
+        assert settings.api_port == 8080
 
     def test_default_api_host(self) -> None:
         settings = AppSettings()

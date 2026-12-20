@@ -82,9 +82,9 @@ class JWTAuthenticator:
         return self._claims_to_principal(claims)
 
     def _resolve_signing_key(self, token: str) -> Any:
-        if self._jwks_client is not None:
+        if self._jwk_client is not None:
             try:
-                return self._jwks_client.get_signing_key_from_jwt(token).key
+                return self._jwk_client.get_signing_key_from_jwt(token).key
             except (PyJWKClientError, InvalidTokenError) as exc:
                 raise AuthenticationError("Unable to resolve signing key for token.") from exc
 

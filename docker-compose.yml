@@ -1,0 +1,61 @@
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-domainweave}
+      MYSQL_USER: ${MYSQL_USER:-domainweave}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change_me_dev_only}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change_me_root_dev_only}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-change_me_root_dev_only}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DATABASE_URL: mysql+asyncmy://${MYSQL_USER:-domainweave}:${MYSQL_PASSWORD:-change_me_dev_only}@mysql:3306/${MYSQL_DATABASE:-domainweave}
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      mysql:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+      API_PORT: "8080"
+      DB_AUTO_CREATE_TABLES: "false"
+      CHECKPOINT_BACKEND: database
+      DATABASE_URL: mysql+asyncmy://${MYSQL_USER:-domainweave}:${MYSQL_PASSWORD:-change_me_dev_only}@mysql:3306/${MYSQL_DATABASE:-domainweave}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+    volumes:
+      - vectorstore_data:/app/data/vectorstore
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+volumes:
+  mysql_data:
+  vectorstore_data:

@@ -2,7 +2,7 @@
 
 A domain-agnostic, modular Agentic AI Platform built with Python, FastAPI, LangGraph, SQLAlchemy (async), and ChromaDB.
 
-> **Status:** Milestones 1–7 complete (Foundation, Domain/Model Gateway, Cognitive Core, Tool Policy Engine, Async Persistence, Domain-Scoped RAG, Multi-Step Planning, and Multi-Agent Supervisor & Specialist Subgraphs).
+> **Status:** Milestones 1–8 complete (Foundation, Domain/Model Gateway, Cognitive Core, Tool Policy Engine, Async Persistence, Domain-Scoped RAG, Multi-Step Planning, Multi-Agent Supervisor & Subgraphs, and Production Hardening).
 
 ---
 
@@ -40,16 +40,18 @@ cp .env.example .env
 uv run domainweave
 
 # Or directly with uvicorn
-uv run uvicorn domainweave.main:app --port 8000
+uv run uvicorn domainweave.main:app --port 8080
 ```
 
-Interactive Swagger docs are available at `http://localhost:8000/docs` in non-production environments.
+Interactive Swagger docs are available at `http://localhost:8080/docs` in non-production environments.
 
-### Health check
+### Health & Readiness Probes
 
 ```bash
-curl http://localhost:8000/health
-# {"status":"ok","app_name":"DomainWeave","version":"0.1.0","environment":"development","database":"connected"}
+curl http://localhost:8080/health       # Legacy summary + DB check
+curl http://localhost:8080/health/live  # Process liveness (200)
+curl http://localhost:8080/health/ready # Readiness: loaded domains + DB ping (200 or 503)
+curl http://localhost:8080/metrics      # Aggregate latency, token, tool, and DB counters
 ```
 
 ### Ingest Domain Knowledge (ChromaDB)
@@ -71,23 +73,59 @@ All settings are loaded from environment variables or a local `.env` file via `A
 | `ENVIRONMENT` | `development` | `development` / `testing` / `production` |
 | `LOG_LEVEL` | `INFO` | `DEBUG` / `INFO` / `WARNING` / `ERROR` / `CRITICAL` |
 | `API_HOST` | `0.0.0.0` | Bind address |
-| `API_PORT` | `8000` | Listen port |
+| `API_PORT` | `8080` | Listen port |
 | `MODEL_PROVIDER` | `nvidia_nim` | Primary LLM provider (`nvidia_nim` / `openai`) |
 | `NVIDIA_NIM_API_KEY` | `""` | API key for NVIDIA NIM |
 | `OPENAI_API_KEY` | `""` | Optional OpenAI fallback key |
 | `DATABASE_URL` | `mysql+asyncmy://...` | Async SQLAlchemy URL (`mysql+asyncmy` or `sqlite+aiosqlite`) |
 | `VECTOR_DB_DIR` | `data/vectorstore` | Local ChromaDB persistence directory |
+| `AUTH_ENABLED` | `false` | Require Bearer JWT auth (always enforced in `production`) |
+| `CHECKPOINT_BACKEND` | `auto` | `auto` (SQL in dev/prod, memory in testing), `database`, or `memory` |
+| `RATE_LIMIT_ENABLED` | `true` | Cross-process DB rate limiting per tenant & principal |
+| `LOG_FORMAT` | `text` | `text` or single-line structured `json` with secret redaction |
+
+See [`.env.example`](.env.example) for the complete list of security, pool, rate-limit, concurrency, CORS, trusted-host, and proxy settings.
+
+---
+
+## Database Migrations & Checkpointing
+
+```bash
+# Apply Alembic migrations before starting in production
+uv run alembic upgrade head
+
+# Prune expired LangGraph checkpoints beyond CHECKPOINT_RETENTION_DAYS
+uv run python scripts/cleanup_checkpoints.py
+```
+
+**MySQL Backup & Restore:**
+```bash
+mysqldump --single-transaction --routines --triggers -u <user> -p domainweave > backup.sql
+mysql -u <user> -p domainweave < backup.sql
+uv run alembic upgrade head
+```
+
+---
+
+## Containerization & CI/CD
+
+- **Docker Compose (MySQL + Alembic Migrate + App on port 8080):**
+  ```bash
+  docker compose up --build -d
+  ```
+- **Reverse Proxy:** Reference TLS/HTTPS termination config is in [`deploy/nginx.conf`](deploy/nginx.conf).
+- **CI Pipeline:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `uv lock --check`, Ruff lint/format, SQLite Alembic migration verification, offline pytest, `pip-audit`, and non-root Docker build checks.
 
 ---
 
 ## Running Tests
 
 ```bash
-# Run all offline unit tests (158 tests — no live LLM or DB required)
+# Run all offline unit tests (no live LLM or MySQL required)
 uv run pytest tests/unit -v
 
 # Run a specific suite
-uv run pytest tests/unit/test_multi_agent_graph.py -v
+uv run pytest tests/unit/test_security_and_limits.py -v
 ```
 
 ---
@@ -95,8 +133,8 @@ uv run pytest tests/unit/test_multi_agent_graph.py -v
 ## Linting and Formatting
 
 ```bash
-uv run ruff check src tests scripts configs
-uv run ruff format --check src tests scripts
+uv run ruff check src tests scripts configs alembic
+uv run ruff format --check src tests scripts alembic
 ```
 
 ---
@@ -129,4 +167,4 @@ domainweave/
 
 ## Architecture
 
-See [`docs/architecture.md`](docs/architecture.md) for component descriptions, execution flow, security boundaries, and milestone summaries across Milestones 1–7.
+See [`docs/architecture.md`](docs/architecture.md) for component descriptions, execution flow, security boundaries, and milestone summaries across Milestones 1–8.
